@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+set -e
+export BLOOD_CC="${BLOOD_CC:-/usr/local/bin/blood-cc}"
+OUT_BIN="/tmp/blood_out_$$"
+trap 'rm -f "$OUT_BIN"' EXIT
+blood build "$@" -o "$OUT_BIN"
+chmod +x "$OUT_BIN"
+exec "$OUT_BIN"

@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+REAL_CC="/usr/bin/gcc"
+LLC_BIN="/data/data/com.termux/files/usr/bin/llc"
+[ -x "$LLC_BIN" ] || LLC_BIN="$(command -v llc)"
+
+OUT=""
+INPUTS=()
+MODE_COMPILE=0
+IS_IR=0
+MATTR=""
+EXTRA_ARGS=()
+SKIP_NEXT=0
+PREV_WAS_L=0
+PREV_WAS_O=0
+
+for arg in "$@"; do
+  if [ "$SKIP_NEXT" -eq 1 ]; then
+    SKIP_NEXT=0
+    continue
+  fi
+  if [ "$PREV_WAS_L" -eq 1 ]; then
+    PREV_WAS_L=0
+    [ -n "$arg" ] && EXTRA_ARGS+=("-l${arg}")
+    continue
+  fi
+  if [ "$PREV_WAS_O" -eq 1 ]; then
+    PREV_WAS_O=0
+    OUT="$arg"
+    continue
+  fi
+  case "$arg" in
+    --version|-v|-V) exec "$REAL_CC" "$@" ;;
+    -c) MODE_COMPILE=1 ;;
+    -o) PREV_WAS_O=1 ;;
+    --) continue ;;
+    -l) PREV_WAS_L=1; continue ;;
+    -march=*)
+      val="${arg#-march=}"
+      case "$val" in
+        *+*) MATTR="+${val#*+}" ;;
+      esac
+      ;;
+    --target=*|-target=*|-faddrsig|-fno-addrsig|-ffile-compilation-dir=*|-fdebug-compilation-dir=*|-fuse-ld=*|-Werror=*|-gcodeview|-mllvm|-ffp-contract=*|-Wno-override-module|-Werror=frame-larger-than=*|-gline-tables-only|-ffunction-sections|-fdata-sections|-fPIC)
+      continue
+      ;;
+    -target|-fuse-ld|-x) SKIP_NEXT=1; continue ;;
+    *.ll|*.bc) IS_IR=1; INPUTS+=("$arg") ;;
+    -*) EXTRA_ARGS+=("$arg") ;;
+    *) INPUTS+=("$arg") ;;
+  esac
+done
+
+if [ "$MODE_COMPILE" -eq 1 ] && [ "$IS_IR" -eq 1 ] && [ -x "$LLC_BIN" ] && [ -n "$OUT" ]; then
+  mkdir -p "$(dirname "$OUT")"
+  TMP_OBJ="${OUT}.llc.o"
+  LLC_FLAGS=(-filetype=obj -relocation-model=pic -mtriple=aarch64-unknown-linux-gnu)
+  [ -n "$MATTR" ] && LLC_FLAGS+=(-mattr="$MATTR")
+  "$LLC_BIN" "${LLC_FLAGS[@]}" "${INPUTS[0]}" -o "$TMP_OBJ" || exit $?
+  mv -f "$TMP_OBJ" "$OUT"
+  exit $?
+fi
+
+exec "$REAL_CC" "${EXTRA_ARGS[@]}" "${INPUTS[@]}" ${OUT:+-o "$OUT"} \
+  -B/usr/lib/gcc/aarch64-linux-gnu/15 \
+  -B/usr/lib/aarch64-linux-gnu \
+  -L/usr/lib/gcc/aarch64-linux-gnu/15 \
+  -L/usr/lib/aarch64-linux-gnu \
+  -L/lib/aarch64-linux-gnu
