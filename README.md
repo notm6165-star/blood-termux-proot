@@ -7,8 +7,8 @@ Unofficial wrapper scripts to compile and run Blood projects on ARM64 Android us
 
 ## Install (inside Ubuntu proot)
 ```text
-git clone <YOUR_REPO_URL>
-cd <YOUR_REPO_NAME>
+git clone https://github.com/notm6165-star/blood-termux-proot.git
+cd blood-termux-proot
 ./install.sh
 source ~/.bashrc
 
